@@ -8,6 +8,9 @@
 
 ## 🚀 What It Does
 
+<img width="1916" height="1033" alt="Screenshot 2026-05-24 125321" src="https://github.com/user-attachments/assets/8b8f9892-0ec5-4c5b-b7cb-6b20e6e3f781" />
+
+
 Every morning at 8AM, this system automatically:
 
 1. **Fetches** the latest news about your competitors from Hacker News
