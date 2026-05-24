@@ -1,0 +1,455 @@
+{
+  "name": "AI Competitive Intelligence Feed",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "3c0efc00-44e0-418e-acc9-1da80852ae57",
+      "name": "Every Morning 8AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "comp-1",
+              "name": "competitors",
+              "value": "={{ [\"OpenAI\", \"Anthropic\", \"Mistral\", \"Groq\"] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41750fe8-30a6-4336-a9ab-b367396a853c",
+      "name": "Define Competitors",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "competitors",
+        "options": {}
+      },
+      "id": "9036cb83-deda-417c-8acc-057a4165ad6d",
+      "name": "Split Into Competitors",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        448,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://hn.algolia.com/api/v1/search?query=\" + $json.competitors + \"&tags=story&hitsPerPage=5\" }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "b6b2bb6a-738c-4857-b242-59a65601ac66",
+      "name": "Fetch Competitor News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-competitor",
+              "name": "competitor",
+              "value": "={{ $json.competitors }}",
+              "type": "string"
+            },
+            {
+              "id": "field-news",
+              "name": "news_items",
+              "value": "={{ $json.hits.map(h => h.title + \" (\" + (h.url || \"no url\") + \")\").join(\", \") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9201b069-dc6d-4d21-bc66-21b0d5670645",
+      "name": "Format News Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze these recent news headlines about {{ $json.competitor }}: {{ $json.news_items }}. Identify key business signals: new products, pricing changes, partnerships, leadership moves. Rate each signal importance as low/medium/high. Give an overall threat level and one recommended action. Return structured JSON only.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a sharp competitive intelligence analyst. Extract meaningful business signals from news headlines. Be concise and actionable."
+        }
+      },
+      "id": "12063c29-23d0-47d5-8c03-1a99e350fc05",
+      "name": "Competitive Intelligence Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "id": "d852c2b4-51a1-429d-b78f-531b92f9ac2a",
+      "name": "Gemini Intel Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        336
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tVOrArs6rTSQWsNA",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"competitor\":\"OpenAI\",\"signals\":[{\"type\":\"new_model\",\"summary\":\"Launched GPT-5 with improved reasoning\",\"importance\":\"high\"}],\"overall_threat_level\":\"high\",\"recommended_action\":\"Evaluate GPT-5 capabilities vs our current stack\"}"
+      },
+      "id": "f4b9861a-df78-49d9-8198-03ef0305b488",
+      "name": "Structured Intel Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1264,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "intel_reports",
+        "options": {}
+      },
+      "id": "e2a321d6-bb58-43fa-9a35-faba7a6c1310",
+      "name": "Aggregate All Reports",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1472,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a crisp HTML morning briefing email using this competitive intel: {{ JSON.stringify($json.intel_reports) }}. Include: executive summary (2-3 sentences), one section per competitor with signals and threat level (use emojis: red circle high, yellow circle medium, green circle low), and top 3 action items for the product team. Return only the HTML email body, no doctype or head tags. Keep under 400 words.",
+        "options": {
+          "systemMessage": "You are a strategic communications expert who writes sharp executive-ready competitive intelligence briefings. Be direct, specific, and actionable. No fluff."
+        }
+      },
+      "id": "22e267b5-ef40-4c12-9118-59a0cb89fd37",
+      "name": "Morning Briefing Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1696,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "id": "7b7099b8-5efb-478a-a038-d1f0e6caa017",
+      "name": "Gemini Briefing Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        336
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tVOrArs6rTSQWsNA",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "email-subject",
+              "name": "subject",
+              "value": "=[CI Briefing] Competitive Intelligence - {{ $now.toFormat(\"MMMM d, yyyy\") }}",
+              "type": "string"
+            },
+            {
+              "id": "email-body",
+              "name": "body",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "email-to",
+              "name": "sendTo",
+              "value": "batmanofgautham1212@gmail.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a8af979b-980f-4212-ad58-68a9c6e03e18",
+      "name": "Format Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2048,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.sendTo }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ea868f3a-d448-4514-b0ed-3f46e2986284",
+      "name": "Send Morning Briefing",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2272,
+        112
+      ],
+      "webhookId": "e103e99a-6d8c-4b40-b551-6a8a12640e99",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Vppq0wTBvMHiu74x",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Setup Required\n\n1. Edit \"Define Competitors\" — replace names with your actual competitors\n2. Connect Google Gemini API credential on both Gemini nodes\n3. Update recipient email in \"Format Email\" node\n4. Activate — runs every morning at 8AM\n\nData source: Hacker News API (free, no auth needed)",
+        "height": 200,
+        "width": 300,
+        "color": 3
+      },
+      "id": "d8f8a41a-f115-49b6-809d-3e11938af2af",
+      "name": "Sticky Note 211c439a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Multi-Agent Architecture\n\nAgent 1 (Intelligence Agent): Runs once per competitor. Fetches latest HN news and extracts business signals using Gemini.\n\nAgent 2 (Briefing Writer): Synthesizes all reports into one executive HTML email using Gemini.",
+        "height": 200,
+        "width": 300,
+        "color": 2
+      },
+      "id": "b277e325-c936-4761-a6d0-e6fcf70dcbdc",
+      "name": "Sticky Note ec1ecb33",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -48
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Morning 8AM": {
+      "main": [
+        [
+          {
+            "node": "Define Competitors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define Competitors": {
+      "main": [
+        [
+          {
+            "node": "Split Into Competitors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Into Competitors": {
+      "main": [
+        [
+          {
+            "node": "Fetch Competitor News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Competitor News": {
+      "main": [
+        [
+          {
+            "node": "Format News Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format News Data": {
+      "main": [
+        [
+          {
+            "node": "Competitive Intelligence Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Competitive Intelligence Agent": {
+      "main": [
+        [
+          {
+            "node": "Aggregate All Reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Intel Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Competitive Intelligence Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Intel Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Competitive Intelligence Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Reports": {
+      "main": [
+        [
+          {
+            "node": "Morning Briefing Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Briefing Writer": {
+      "main": [
+        [
+          {
+            "node": "Format Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Briefing Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Morning Briefing Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email": {
+      "main": [
+        [
+          {
+            "node": "Send Morning Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "ba5b24ef-8d0f-4371-a68b-bf74dde108fc",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2e8f3d52ce87d05a861ef46b8881cd6515ff37696f35cfa9ce561b4a0a9a56a9"
+  },
+  "id": "rbppscBX4i86Z7wO",
+  "tags": []
+}
